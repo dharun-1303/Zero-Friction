@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { BellRing, Calendar, Home, Plus, RefreshCw, X } from 'lucide-react';
 import { SettingsModal } from './components/SettingsModal';
 import { AddTaskModal } from './components/pastel/AddTaskModal';
@@ -54,6 +54,80 @@ export function App() {
 
   const selectedTask = tasks.find((t) => t.id === selectedTaskId) || null;
 
+  // Keep refs of current UI layers so hardware/browser Back button steps back cleanly
+  const uiStateRef = useRef({
+    view,
+    selectedTaskId,
+    addModalOpen,
+    settingsOpen,
+  });
+  uiStateRef.current = { view, selectedTaskId, addModalOpen, settingsOpen };
+  const historyDepthRef = useRef(0);
+
+  const pushLayerHistory = useCallback(() => {
+    historyDepthRef.current += 1;
+    window.history.pushState({ zffDepth: historyDepthRef.current }, '');
+  }, []);
+
+  const popLayerOrClose = useCallback((fallbackClose: () => void) => {
+    if (historyDepthRef.current > 0) {
+      window.history.back();
+    } else {
+      fallbackClose();
+    }
+  }, []);
+
+  useEffect(() => {
+    const onPopState = () => {
+      if (historyDepthRef.current > 0) {
+        historyDepthRef.current -= 1;
+      }
+      const cur = uiStateRef.current;
+      if (cur.settingsOpen) {
+        setSettingsOpen(false);
+      } else if (cur.addModalOpen) {
+        setAddModalOpen(false);
+      } else if (cur.selectedTaskId) {
+        setSelectedTaskId(null);
+      } else if (cur.view === 'board') {
+        setView('home');
+      }
+    };
+
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+
+  const navigateToBoard = useCallback(() => {
+    if (uiStateRef.current.view !== 'board') {
+      pushLayerHistory();
+      setView('board');
+    }
+  }, [pushLayerHistory]);
+
+  const navigateToHome = useCallback(() => {
+    if (uiStateRef.current.view === 'board') {
+      popLayerOrClose(() => setView('home'));
+    }
+  }, [popLayerOrClose]);
+
+  const openTaskDetail = useCallback(
+    (task: Task) => {
+      if (!uiStateRef.current.selectedTaskId) {
+        pushLayerHistory();
+      }
+      setSelectedTaskId(task.id);
+    },
+    [pushLayerHistory]
+  );
+
+  const openSettings = useCallback(() => {
+    if (!uiStateRef.current.settingsOpen) {
+      pushLayerHistory();
+    }
+    setSettingsOpen(true);
+  }, [pushLayerHistory]);
+
   // Background 15s check for today's incomplete tasks hitting reminderTime
   useEffect(() => {
     const check = () => {
@@ -86,16 +160,22 @@ export function App() {
         e.preventDefault();
         setPrefillTitle('');
         setDefaultDueDate(null);
+        if (!uiStateRef.current.addModalOpen) {
+          pushLayerHistory();
+        }
         setAddModalOpen(true);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, []);
+  }, [pushLayerHistory]);
 
   const openAddModal = (title = '', dueDate: string | null = null) => {
     setPrefillTitle(title);
     setDefaultDueDate(dueDate);
+    if (!uiStateRef.current.addModalOpen) {
+      pushLayerHistory();
+    }
     setAddModalOpen(true);
   };
 
@@ -218,10 +298,10 @@ export function App() {
             onEnableNotifications={() => void handleEnableNotifications()}
             onToggleHabit={toggleHabit}
             onToggleComplete={toggleTask}
-            onSelectTask={(t) => setSelectedTaskId(t.id)}
+            onSelectTask={openTaskDetail}
             onOpenAddModal={(title) => openAddModal(title || '', null)}
-            onOpenBoard={() => setView('board')}
-            onOpenSettings={() => setSettingsOpen(true)}
+            onOpenBoard={navigateToBoard}
+            onOpenSettings={openSettings}
           />
         ) : (
           <PastelBoardView
@@ -232,7 +312,7 @@ export function App() {
             onChangeStatusFilter={setStatusFilter}
             onToggleComplete={toggleTask}
             onUpdateTask={handleUpdateTask}
-            onSelectTask={(t) => setSelectedTaskId(t.id)}
+            onSelectTask={openTaskDetail}
             onOpenAddModal={(title, due) => openAddModal(title || '', due ?? null)}
             onEndOfDayReset={endOfDayReset}
           />
@@ -247,7 +327,7 @@ export function App() {
         <div className="flex items-center gap-1.5 rounded-full bg-white p-1.5 shadow-[0_8px_30px_rgba(30,32,34,0.12)]">
           <button
             type="button"
-            onClick={() => setView('home')}
+            onClick={navigateToHome}
             className={`inline-flex items-center gap-2 rounded-full px-4 py-2.5 text-xs font-bold transition-all active:scale-95 ${
               view === 'home'
                 ? 'bg-[#1E2022] text-white'
@@ -260,7 +340,7 @@ export function App() {
 
           <button
             type="button"
-            onClick={() => setView('board')}
+            onClick={navigateToBoard}
             className={`inline-flex items-center gap-2 rounded-full px-4 py-2.5 text-xs font-bold transition-all active:scale-95 ${
               view === 'board'
                 ? 'bg-[#1E2022] text-white'
@@ -284,7 +364,7 @@ export function App() {
             type="button"
             onClick={() => {
               if (syncStatus === 'unconfigured') {
-                setSettingsOpen(true);
+                openSettings();
               } else {
                 void manualSync();
               }
@@ -330,14 +410,14 @@ export function App() {
         isOpen={addModalOpen}
         prefillTitle={prefillTitle}
         defaultDueDate={defaultDueDate}
-        onClose={() => setAddModalOpen(false)}
+        onClose={() => popLayerOrClose(() => setAddModalOpen(false))}
         onCreate={handleCreateTask}
       />
 
       {/* Task Detail & Analytics Modal */}
       <TaskDetailModal
         task={selectedTask}
-        onClose={() => setSelectedTaskId(null)}
+        onClose={() => popLayerOrClose(() => setSelectedTaskId(null))}
         onUpdateTask={handleUpdateTask}
         onToggleTop3={toggleTop3}
         onDeleteTask={deleteTask}
@@ -346,7 +426,7 @@ export function App() {
       {/* Sync & Notifications Settings Modal */}
       <SettingsModal
         isOpen={settingsOpen}
-        onClose={() => setSettingsOpen(false)}
+        onClose={() => popLayerOrClose(() => setSettingsOpen(false))}
         onSaveUrl={updateGasUrl}
         onNotifStateChange={setNotifState}
         canInstall={canInstall}
