@@ -3,7 +3,9 @@ import {
   AlertCircle,
   Bell,
   CheckCircle2,
+  Download,
   FlaskConical,
+  Smartphone,
   X,
 } from 'lucide-react';
 import {
@@ -23,6 +25,9 @@ interface SettingsModalProps {
   onClose: () => void;
   onSaveUrl: (url: string) => Promise<void>;
   onNotifStateChange?: (state: NotificationUiState) => void;
+  canInstall?: boolean;
+  isIosTipVisible?: boolean;
+  onInstallApp?: () => void;
 }
 
 export function SettingsModal({
@@ -30,6 +35,9 @@ export function SettingsModal({
   onClose,
   onSaveUrl,
   onNotifStateChange,
+  canInstall = false,
+  isIosTipVisible = false,
+  onInstallApp,
 }: SettingsModalProps) {
   const envUrl = getEnvGasUrl();
   const [urlInput, setUrlInput] = useState<string>(() => getSavedGasUrl() || envUrl);
@@ -227,6 +235,30 @@ export function SettingsModal({
               </p>
             )}
           </div>
+
+          {/* Install App (Android/Desktop) or iOS Home Screen Tip */}
+          {(canInstall || isIosTipVisible) && (
+            <div className="flex items-center justify-between gap-2 rounded-2xl bg-[#F5F6F8] p-3.5">
+              <div className="flex items-center gap-2">
+                <Smartphone className="h-4 w-4 text-[#1E2022]" />
+                <p className="text-[11px] font-medium text-zinc-600">
+                  {canInstall
+                    ? 'Install Zero-Friction Focus as an app.'
+                    : 'On iPhone: tap Share → Add to Home Screen'}
+                </p>
+              </div>
+              {canInstall && onInstallApp && (
+                <button
+                  type="button"
+                  onClick={onInstallApp}
+                  className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-[#1E2022] px-3 py-1.5 text-[11px] font-bold text-white hover:bg-zinc-800"
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  Install App
+                </button>
+              )}
+            </div>
+          )}
 
           <div className="flex items-center justify-end gap-2 pt-1">
             <button

@@ -1,4 +1,20 @@
-/* Zero-Friction Focus — Web Push Service Worker */
+/* Zero-Friction Focus — PWA & Web Push Service Worker */
+
+self.addEventListener('install', () => {
+  self.skipWaiting();
+});
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil(self.clients.claim());
+});
+
+// Required by Chrome/Android to enable native PWA Install App prompt
+self.addEventListener('fetch', (event) => {
+  if (event.request.method !== 'GET') return;
+  event.respondWith(
+    fetch(event.request).catch(() => caches.match(event.request))
+  );
+});
 
 self.addEventListener('push', (event) => {
   let payload = {
@@ -23,6 +39,8 @@ self.addEventListener('push', (event) => {
   event.waitUntil(
     self.registration.showNotification(payload.title, {
       body: payload.body,
+      icon: '/icon-192.png',
+      badge: '/icon-192.png',
       tag: 'zff-task-reminder',
       renotify: true,
       data: { url: payload.url },

@@ -6,6 +6,7 @@ import { PastelBoardView } from './components/pastel/PastelBoardView';
 import { PastelHomeView } from './components/pastel/PastelHomeView';
 import { TaskDetailModal } from './components/pastel/TaskDetailModal';
 import { useFocusStore } from './hooks/useFocusStore';
+import { useInstallPrompt } from './hooks/useInstallPrompt';
 import {
   clearTaskReminderStamp,
   enableWebPushNotifications,
@@ -49,6 +50,7 @@ export function App() {
     getNotificationUiState
   );
   const [activeAlertTask, setActiveAlertTask] = useState<Task | null>(null);
+  const { canInstall, isIosTipVisible, promptInstall } = useInstallPrompt();
 
   const selectedTask = tasks.find((t) => t.id === selectedTaskId) || null;
 
@@ -211,6 +213,8 @@ export function App() {
             habits={habits}
             syncStatus={syncStatus}
             notifState={notifState}
+            canInstall={canInstall}
+            onInstallApp={() => void promptInstall()}
             onEnableNotifications={() => void handleEnableNotifications()}
             onToggleHabit={toggleHabit}
             onToggleComplete={toggleTask}
@@ -345,6 +349,9 @@ export function App() {
         onClose={() => setSettingsOpen(false)}
         onSaveUrl={updateGasUrl}
         onNotifStateChange={setNotifState}
+        canInstall={canInstall}
+        isIosTipVisible={isIosTipVisible}
+        onInstallApp={() => void promptInstall()}
       />
     </div>
   );

@@ -3,6 +3,7 @@ import {
   Bell,
   Check,
   Clock,
+  Download,
   Flame,
   Plus,
   Search,
@@ -29,6 +30,8 @@ interface PastelHomeViewProps {
   habits: HabitStore;
   syncStatus: SyncStatus;
   notifState: NotificationUiState;
+  canInstall?: boolean;
+  onInstallApp?: () => void;
   onEnableNotifications: () => void;
   onToggleHabit: (id: string) => void;
   onToggleComplete: (id: string) => void;
@@ -68,6 +71,8 @@ export function PastelHomeView({
   habits,
   syncStatus,
   notifState,
+  canInstall = false,
+  onInstallApp,
   onEnableNotifications,
   onToggleHabit,
   onToggleComplete,
@@ -132,6 +137,18 @@ export function PastelHomeView({
         </div>
 
         <div className="flex items-center gap-2">
+          {canInstall && onInstallApp && (
+            <button
+              type="button"
+              onClick={onInstallApp}
+              aria-label="Install App"
+              className="inline-flex items-center gap-1.5 rounded-full bg-[#1E2022] px-3 py-2 text-[11px] font-bold text-white shadow-xs transition-transform active:scale-95"
+            >
+              <Download className="h-3.5 w-3.5" />
+              <span>Install App</span>
+            </button>
+          )}
+
           <button
             type="button"
             onClick={onEnableNotifications}
