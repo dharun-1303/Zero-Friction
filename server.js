@@ -1,6 +1,9 @@
 import express from 'express';
 import cors from 'cors';
-import webpush from 'web-push';
+import { createRequire } from 'module';
+
+const require = createRequire(import.meta.url);
+const webpush = require('web-push');
 
 const app = express();
 app.use(cors());
