@@ -134,16 +134,52 @@ export async function enableWebPushNotifications(): Promise<{
       }
     }
 
-    await fetch(subscribeEndpoint, {
+    const res = await fetch(subscribeEndpoint, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(subscriptionPayload),
     });
+
+    if (!res.ok) {
+      return {
+        ok: true,
+        message: `In-app alerts active, but push server returned HTTP ${res.status}.`,
+      };
+    }
+
+    if (!renderBase || !vapidKey) {
+      return {
+        ok: true,
+        message:
+          'In-app alerts active. Set VITE_RENDER_URL & VITE_VAPID_PUBLIC_KEY in Vercel for closed-app push.',
+      };
+    }
   } catch {
-    // In-app & local browser notifications still work even if push endpoint is unreachable
+    return {
+      ok: true,
+      message:
+        'In-app alerts active. Could not reach push server for closed-app notifications.',
+    };
   }
 
-  return { ok: true, message: 'Notifications Active! Scheduled reminders enabled.' };
+  return { ok: true, message: 'Background & in-app push notifications active!' };
+}
+
+export async function syncTaskToPushServer(task: Task): Promise<void> {
+  const renderBase = (
+    (import.meta.env.VITE_RENDER_URL as string | undefined)?.trim() || ''
+  ).replace(/\/$/, '');
+  if (!renderBase) return;
+
+  try {
+    await fetch(`${renderBase}/api/sync-task`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ task }),
+    });
+  } catch {
+    // Ignore push server sync errors; GAS remains primary storage
+  }
 }
 
 export async function fireTestNotification(): Promise<{

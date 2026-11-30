@@ -17,6 +17,10 @@ import {
   saveGasUrl,
   serializeTaskForSheet,
 } from '../services/gasClient';
+import {
+  clearTaskReminderStamp,
+  syncTaskToPushServer,
+} from '../services/notifications';
 
 const TASKS_KEY = 'zff_tasks_v1';
 const HABITS_KEY = 'zff_habits_v1';
@@ -54,6 +58,27 @@ function normalizeBucket(rawBucket: unknown, rawCategory: unknown): Bucket {
   return 'personal';
 }
 
+function normalizeDateStr(val: unknown): string | null {
+  const s = String(val || '').trim();
+  if (!s) return null;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+  const dt = new Date(s);
+  if (Number.isNaN(dt.getTime())) return null;
+  return getLocalDateKey(dt);
+}
+
+function normalizeTimeStr(val: unknown): string | null {
+  const s = String(val || '').trim();
+  if (!s) return null;
+  const hhmmMatch = s.match(/^(\d{1,2}):(\d{2})/);
+  if (hhmmMatch) {
+    return `${hhmmMatch[1].padStart(2, '0')}:${hhmmMatch[2]}`;
+  }
+  const dt = new Date(s);
+  if (Number.isNaN(dt.getTime())) return null;
+  return `${String(dt.getHours()).padStart(2, '0')}:${String(dt.getMinutes()).padStart(2, '0')}`;
+}
+
 function normalizeTask(raw: Partial<Task>): Task {
   const completed = Boolean(raw.completed);
   const subtasks = Array.isArray(raw.subtasks) ? raw.subtasks : [];
@@ -76,14 +101,14 @@ function normalizeTask(raw: Partial<Task>): Task {
     isTop3: Boolean(raw.isTop3),
     completed: status === 'done' ? true : completed,
     archived: Boolean(raw.archived),
-    dueDate: raw.dueDate || null,
-    dueTime: raw.dueTime || null,
+    dueDate: normalizeDateStr(raw.dueDate),
+    dueTime: normalizeTimeStr(raw.dueTime),
     timeSlot: raw.timeSlot || null,
     reminderOffset:
       raw.reminderOffset === null || raw.reminderOffset === undefined || raw.reminderOffset === ('' as unknown)
         ? null
         : Number(raw.reminderOffset),
-    reminderTime: raw.reminderTime || null,
+    reminderTime: normalizeTimeStr(raw.reminderTime),
     progress,
     subtasks,
     createdAt: raw.createdAt || new Date().toISOString(),
@@ -241,14 +266,10 @@ export function useFocusStore() {
 
       setSyncStatus('syncing');
       try {
-        const res = await postToGas(url, {
+        await postToGas(url, {
           ...op,
           date: getLocalDateKey(),
         });
-        // If there were queued ops, we don't overwrite local state until queue is flushed
-        if (pendingOpsRef.current.length === 0 && Array.isArray(res.tasks)) {
-          setTasks(res.tasks.filter((t) => t && !t.archived).map(normalizeTask));
-        }
         setSyncStatus('synced');
         setLastSyncedAt(new Date().toISOString());
       } catch (err) {
@@ -455,6 +476,7 @@ export function useFocusStore() {
 
       setTasks((prev) => [newTask, ...prev]);
       void sendOp({ action: 'ADD', task: serializeTaskForSheet(newTask) });
+      void syncTaskToPushServer(newTask);
       showToast('Task added', 'success');
       return true;
     },
@@ -524,8 +546,17 @@ export function useFocusStore() {
         updatedAt: now,
       };
 
+      if (
+        patch.reminderTime !== undefined ||
+        patch.dueTime !== undefined ||
+        patch.dueDate !== undefined
+      ) {
+        clearTaskReminderStamp(id);
+      }
+
       setTasks((prev) => prev.map((t) => (t.id === id ? updated : t)));
       void sendOp({ action: 'UPDATE', task: serializeTaskForSheet(updated) });
+      void syncTaskToPushServer(updated);
       showToast('Task updated', 'success');
     },
     [sendOp, showToast, tasks]

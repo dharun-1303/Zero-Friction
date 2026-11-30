@@ -33,6 +33,8 @@ const TASK_HEADERS = [
   'timeSlot',
   'progress',
   'subtasks',
+  'reminderOffset',
+  'reminderTime',
 ];
 
 const HABIT_HEADERS = ['date', 'habitId', 'done', 'updatedAt'];
@@ -108,6 +110,11 @@ function readTasks() {
       timeSlot: row[15] ? String(row[15]) : null,
       progress: typeof row[16] === 'number' ? row[16] : (completed ? 100 : 0),
       subtasks: Array.isArray(subtasks) ? subtasks : [],
+      reminderOffset:
+        row[18] === '' || row[18] === null || row[18] === undefined
+          ? null
+          : Number(row[18]),
+      reminderTime: row[19] ? String(row[19]) : null,
     });
   }
 
@@ -163,6 +170,8 @@ function upsertTask(task) {
     task.timeSlot || '',
     typeof task.progress === 'number' ? task.progress : (task.completed ? 100 : 0),
     Array.isArray(task.subtasks) ? JSON.stringify(task.subtasks) : '[]',
+    task.reminderOffset === null || task.reminderOffset === undefined ? '' : Number(task.reminderOffset),
+    task.reminderTime || '',
   ];
 
   if (lastRow > 1) {
@@ -268,8 +277,10 @@ function doPost(e) {
     const body = JSON.parse(raw);
     const action = body.action || 'getState';
 
-    if (action === 'upsertTask' && body.task) {
+    if ((action === 'upsertTask' || action === 'ADD' || action === 'UPDATE') && body.task) {
       upsertTask(body.task);
+    } else if (action === 'DELETE' && body.task && body.task.id) {
+      deleteTask(body.task.id);
     } else if (action === 'deleteTask' && body.id) {
       deleteTask(body.id);
     } else if (action === 'archiveCompleted') {
@@ -289,13 +300,14 @@ function doPost(e) {
 
     const dateStr = body.date || '';
     return jsonResponse({
+      status: 'ok',
       ok: true,
       tasks: readTasks(),
       habits: readHabits(dateStr),
       serverTime: new Date().toISOString(),
     });
   } catch (err) {
-    return jsonResponse({ ok: false, error: String(err) });
+    return jsonResponse({ status: 'error', ok: false, message: String(err), error: String(err) });
   } finally {
     lock.releaseLock();
   }
