@@ -79,6 +79,11 @@ function normalizeTask(raw: Partial<Task>): Task {
     dueDate: raw.dueDate || null,
     dueTime: raw.dueTime || null,
     timeSlot: raw.timeSlot || null,
+    reminderOffset:
+      raw.reminderOffset === null || raw.reminderOffset === undefined || raw.reminderOffset === ('' as unknown)
+        ? null
+        : Number(raw.reminderOffset),
+    reminderTime: raw.reminderTime || null,
     progress,
     subtasks,
     createdAt: raw.createdAt || new Date().toISOString(),
@@ -432,6 +437,9 @@ export function useFocusStore() {
         dueDate: input.dueDate || null,
         dueTime: input.dueTime || null,
         timeSlot: input.timeSlot || null,
+        reminderOffset:
+          input.reminderOffset === undefined ? null : input.reminderOffset,
+        reminderTime: input.reminderTime || null,
         priority: input.priority || (isTop3 ? 'high' : 'medium'),
         bucket: resolvedBucket,
         status,

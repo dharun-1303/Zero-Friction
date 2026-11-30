@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import {
+  Bell,
   Check,
   Clock,
   Flame,
@@ -16,12 +17,19 @@ import {
   SyncStatus,
   Task,
 } from '../../types';
-import { formatDaysAgoBadge, getLocalDateKey } from '../../utils/date';
+import {
+  formatDaysAgoBadge,
+  formatReminderBadge,
+  getLocalDateKey,
+} from '../../utils/date';
+import { NotificationUiState } from '../../services/notifications';
 
 interface PastelHomeViewProps {
   tasks: Task[];
   habits: HabitStore;
   syncStatus: SyncStatus;
+  notifState: NotificationUiState;
+  onEnableNotifications: () => void;
   onToggleHabit: (id: string) => void;
   onToggleComplete: (id: string) => void;
   onSelectTask: (task: Task) => void;
@@ -59,6 +67,8 @@ export function PastelHomeView({
   tasks,
   habits,
   syncStatus,
+  notifState,
+  onEnableNotifications,
   onToggleHabit,
   onToggleComplete,
   onSelectTask,
@@ -121,25 +131,49 @@ export function PastelHomeView({
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={onOpenSettings}
-          aria-label="Sync and settings"
-          className="relative flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white text-[#1E2022] shadow-[0_2px_10px_rgba(30,32,34,0.06)] transition-transform active:scale-95"
-        >
-          <Settings className="h-5 w-5" />
-          <span
-            className={`absolute top-2.5 right-2.5 h-2 w-2 rounded-full ring-2 ring-white ${
-              syncStatus === 'synced'
-                ? 'bg-emerald-500'
-                : syncStatus === 'syncing'
-                  ? 'bg-amber-500 animate-pulse'
-                  : syncStatus === 'offline'
-                    ? 'bg-rose-500'
-                    : 'bg-zinc-400'
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={onEnableNotifications}
+            aria-label="Notifications"
+            className={`inline-flex items-center gap-1.5 rounded-full px-3 py-2 text-[11px] font-bold shadow-[0_2px_10px_rgba(30,32,34,0.06)] transition-transform active:scale-95 ${
+              notifState === 'active'
+                ? 'bg-emerald-100 text-emerald-800'
+                : notifState === 'blocked'
+                  ? 'bg-rose-100 text-rose-800'
+                  : 'bg-white text-[#1E2022]'
             }`}
-          />
-        </button>
+          >
+            <Bell className="h-3.5 w-3.5" />
+            <span className="hidden sm:inline">
+              {notifState === 'active'
+                ? 'Notifications Active'
+                : notifState === 'blocked'
+                  ? 'Permission Blocked'
+                  : 'Enable Alerts'}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onOpenSettings}
+            aria-label="Sync and settings"
+            className="relative flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white text-[#1E2022] shadow-[0_2px_10px_rgba(30,32,34,0.06)] transition-transform active:scale-95"
+          >
+            <Settings className="h-5 w-5" />
+            <span
+              className={`absolute top-2.5 right-2.5 h-2 w-2 rounded-full ring-2 ring-white ${
+                syncStatus === 'synced'
+                  ? 'bg-emerald-500'
+                  : syncStatus === 'syncing'
+                    ? 'bg-amber-500 animate-pulse'
+                    : syncStatus === 'offline'
+                      ? 'bg-rose-500'
+                      : 'bg-zinc-400'
+              }`}
+            />
+          </button>
+        </div>
       </header>
 
       {/* Pill Search & Quick-Add Bar */}
@@ -349,9 +383,16 @@ export function PastelHomeView({
                       </p>
                     )}
 
-                    <div className="flex items-center gap-2 pt-1 text-xs font-medium text-zinc-500">
+                    <div className="flex flex-wrap items-center gap-2 pt-1 text-xs font-medium text-zinc-500">
                       <span className={`h-2 w-2 rounded-full ${dotColor}`} />
                       <span>{timeOrBucket}</span>
+                      {task.reminderTime &&
+                        formatReminderBadge(task.reminderOffset) && (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-[#FF9F43]/20 px-2 py-0.5 text-[10px] font-bold text-[#b85e00]">
+                            <Bell className="h-2.5 w-2.5" />
+                            {formatReminderBadge(task.reminderOffset)}
+                          </span>
+                        )}
                       {task.progress > 0 && task.progress < 100 && (
                         <span className="rounded-full bg-[#F5F6F8] px-2 py-0.5 text-[10px] font-semibold text-[#1E2022] tabular-nums">
                           {task.progress}%

@@ -21,7 +21,9 @@ export interface Task {
   archived: boolean;
   dueDate?: string | null; // YYYY-MM-DD
   dueTime?: string | null;
-  timeSlot?: string | null; // e.g. "10 am to 11 am"
+  timeSlot?: string | null; // e.g. "14:30 - 15:30" or "14:30"
+  reminderOffset?: number | null; // 0, 5, 15, 30, or null
+  reminderTime?: string | null; // HH:mm trigger time
   progress: number; // 0..100
   subtasks?: Subtask[];
   createdAt: string;
@@ -35,6 +37,8 @@ export interface CreateTaskInput {
   dueDate?: string | null;
   dueTime?: string | null;
   timeSlot?: string | null;
+  reminderOffset?: number | null;
+  reminderTime?: string | null;
   priority?: Priority;
   bucket?: Bucket;
   status?: TaskStatus;

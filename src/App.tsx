@@ -1,13 +1,21 @@
 import { useEffect, useState } from 'react';
-import { Calendar, Home, Plus, RefreshCw, X } from 'lucide-react';
+import { BellRing, Calendar, Home, Plus, RefreshCw, X } from 'lucide-react';
 import { SettingsModal } from './components/SettingsModal';
 import { AddTaskModal } from './components/pastel/AddTaskModal';
 import { PastelBoardView } from './components/pastel/PastelBoardView';
 import { PastelHomeView } from './components/pastel/PastelHomeView';
 import { TaskDetailModal } from './components/pastel/TaskDetailModal';
 import { useFocusStore } from './hooks/useFocusStore';
-import { checkDueTaskReminders } from './services/notifications';
+import {
+  clearTaskReminderStamp,
+  enableWebPushNotifications,
+  findDueTaskReminder,
+  getNotificationUiState,
+  NotificationUiState,
+  playReminderChime,
+} from './services/notifications';
 import { Bucket, CreateTaskInput, Task, TaskStatus } from './types';
+import { addMinutesToHHMM } from './utils/date';
 
 type ActiveView = 'home' | 'board';
 
@@ -37,13 +45,24 @@ export function App() {
   const [prefillTitle, setPrefillTitle] = useState('');
   const [defaultDueDate, setDefaultDueDate] = useState<string | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [notifState, setNotifState] = useState<NotificationUiState>(
+    getNotificationUiState
+  );
+  const [activeAlertTask, setActiveAlertTask] = useState<Task | null>(null);
 
   const selectedTask = tasks.find((t) => t.id === selectedTaskId) || null;
 
-  // Periodic browser reminder check for tasks with dueDate + dueTime
+  // Background 15s check for today's incomplete tasks hitting reminderTime
   useEffect(() => {
-    checkDueTaskReminders(tasks);
-    const id = window.setInterval(() => checkDueTaskReminders(tasks), 30_000);
+    const check = () => {
+      const due = findDueTaskReminder(tasks);
+      if (due) {
+        playReminderChime();
+        setActiveAlertTask(due);
+      }
+    };
+    check();
+    const id = window.setInterval(check, 15_000);
     return () => window.clearInterval(id);
   }, [tasks]);
 
@@ -104,14 +123,95 @@ export function App() {
     }
   };
 
+  const handleEnableNotifications = async () => {
+    await enableWebPushNotifications();
+    setNotifState(getNotificationUiState());
+  };
+
+  const handleSnooze10m = () => {
+    if (!activeAlertTask) return;
+    const base =
+      activeAlertTask.reminderTime ||
+      activeAlertTask.dueTime ||
+      `${String(new Date().getHours()).padStart(2, '0')}:${String(
+        new Date().getMinutes()
+      ).padStart(2, '0')}`;
+    const nextReminder = addMinutesToHHMM(base, 10);
+    clearTaskReminderStamp(activeAlertTask.id);
+    updateTask(activeAlertTask.id, { reminderTime: nextReminder });
+    setActiveAlertTask(null);
+  };
+
+  const handleAlertMarkDone = () => {
+    if (!activeAlertTask) return;
+    updateTask(activeAlertTask.id, { status: 'done', completed: true });
+    setActiveAlertTask(null);
+  };
+
   return (
     <div className="min-h-dvh bg-[#F5F6F8] pb-[calc(6rem+env(safe-area-inset-bottom))] text-[#1E2022]">
+      {/* Top Floating Live Reminder Alert Banner */}
+      {activeAlertTask && (
+        <div
+          role="alert"
+          className="fixed inset-x-4 top-[max(1rem,env(safe-area-inset-top))] z-50 mx-auto flex max-w-md flex-col gap-2.5 rounded-3xl bg-[#1E2022] p-4 text-white shadow-2xl"
+        >
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex items-start gap-2.5">
+              <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#FF9F43] text-[#1E2022]">
+                <BellRing className="h-4 w-4" />
+              </span>
+              <div>
+                <p className="text-[11px] font-bold tracking-wider text-[#FF9F43] uppercase">
+                  Reminder
+                </p>
+                <p className="text-sm font-bold leading-snug">
+                  {activeAlertTask.title}
+                </p>
+                {activeAlertTask.timeSlot && (
+                  <p className="text-xs text-zinc-300">
+                    Starts at {activeAlertTask.timeSlot}
+                  </p>
+                )}
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setActiveAlertTask(null)}
+              aria-label="Dismiss reminder"
+              className="rounded-full p-1 text-zinc-400 hover:text-white"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+
+          <div className="flex items-center justify-end gap-2">
+            <button
+              type="button"
+              onClick={handleSnooze10m}
+              className="rounded-full bg-white/15 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-white/25"
+            >
+              Snooze 10m
+            </button>
+            <button
+              type="button"
+              onClick={handleAlertMarkDone}
+              className="rounded-full bg-[#FF9F43] px-3.5 py-1.5 text-xs font-bold text-[#1E2022] hover:brightness-95"
+            >
+              Mark Done
+            </button>
+          </div>
+        </div>
+      )}
+
       <main className="mx-auto max-w-md px-4 pt-[max(1.25rem,env(safe-area-inset-top))] md:max-w-4xl md:px-6 md:pt-7">
         {view === 'home' ? (
           <PastelHomeView
             tasks={tasks}
             habits={habits}
             syncStatus={syncStatus}
+            notifState={notifState}
+            onEnableNotifications={() => void handleEnableNotifications()}
             onToggleHabit={toggleHabit}
             onToggleComplete={toggleTask}
             onSelectTask={(t) => setSelectedTaskId(t.id)}
@@ -239,11 +339,12 @@ export function App() {
         onDeleteTask={deleteTask}
       />
 
-      {/* Sync Settings Modal */}
+      {/* Sync & Notifications Settings Modal */}
       <SettingsModal
         isOpen={settingsOpen}
         onClose={() => setSettingsOpen(false)}
         onSaveUrl={updateGasUrl}
+        onNotifStateChange={setNotifState}
       />
     </div>
   );

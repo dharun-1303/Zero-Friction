@@ -1,7 +1,12 @@
 import { FormEvent, useEffect, useState } from 'react';
-import { Calendar, Clock, Pin, X } from 'lucide-react';
+import { Calendar, Pin, X } from 'lucide-react';
 import { BUCKET_META, Bucket, CreateTaskInput, Priority } from '../../types';
-import { getLocalDateKey } from '../../utils/date';
+import {
+  computeReminderTime,
+  formatTimeSlot,
+  getLocalDateKey,
+} from '../../utils/date';
+import { ReminderTimingFields } from './ReminderTimingFields';
 
 interface AddTaskModalProps {
   isOpen: boolean;
@@ -28,8 +33,9 @@ export function AddTaskModal({
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [dueDate, setDueDate] = useState('');
-  const [dueTime, setDueTime] = useState('');
-  const [timeSlot, setTimeSlot] = useState('');
+  const [startTime, setStartTime] = useState('');
+  const [endTime, setEndTime] = useState('');
+  const [reminderOffset, setReminderOffset] = useState<number | null>(15);
   const [priority, setPriority] = useState<Priority>('medium');
   const [bucket, setBucket] = useState<Bucket>('personal');
   const [isTop3, setIsTop3] = useState(false);
@@ -39,8 +45,9 @@ export function AddTaskModal({
     setTitle(prefillTitle);
     setDescription('');
     setDueDate(defaultDueDate || getLocalDateKey());
-    setDueTime('');
-    setTimeSlot('');
+    setStartTime('');
+    setEndTime('');
+    setReminderOffset(15);
     setPriority('medium');
     setBucket('personal');
     setIsTop3(false);
@@ -51,12 +58,18 @@ export function AddTaskModal({
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
     if (!title.trim()) return;
+
+    const formattedSlot = formatTimeSlot(startTime, endTime);
+    const computedReminder = computeReminderTime(startTime, reminderOffset);
+
     const ok = onCreate({
       title,
       description,
       dueDate: dueDate || null,
-      dueTime: dueTime || null,
-      timeSlot: timeSlot.trim() || null,
+      dueTime: startTime || null,
+      timeSlot: formattedSlot,
+      reminderOffset: startTime ? reminderOffset : null,
+      reminderTime: computedReminder,
       priority,
       bucket,
       isTop3,
@@ -108,7 +121,10 @@ export function AddTaskModal({
             className="w-full resize-none rounded-2xl bg-[#F5F6F8] px-4 py-2.5 text-xs text-[#1E2022] placeholder-zinc-400 outline-none focus:ring-2 focus:ring-[#1E2022]/15"
           />
 
-          <div className="grid grid-cols-2 gap-2.5">
+          <div>
+            <label className="mb-1 block text-[11px] font-semibold text-zinc-500">
+              Due Date
+            </label>
             <div className="relative flex items-center">
               <Calendar className="pointer-events-none absolute left-3.5 h-3.5 w-3.5 text-zinc-400" />
               <input
@@ -119,26 +135,15 @@ export function AddTaskModal({
                 className="w-full rounded-2xl bg-[#F5F6F8] py-2.5 pr-3 pl-9 text-xs font-medium text-[#1E2022] outline-none"
               />
             </div>
-
-            <div className="relative flex items-center">
-              <Clock className="pointer-events-none absolute left-3.5 h-3.5 w-3.5 text-zinc-400" />
-              <input
-                type="time"
-                value={dueTime}
-                onChange={(e) => setDueTime(e.target.value)}
-                aria-label="Reminder time"
-                className="w-full rounded-2xl bg-[#F5F6F8] py-2.5 pr-3 pl-9 text-xs font-medium text-[#1E2022] outline-none"
-              />
-            </div>
           </div>
 
-          <input
-            type="text"
-            value={timeSlot}
-            onChange={(e) => setTimeSlot(e.target.value)}
-            placeholder="Time window (optional, e.g. 10 am to 11 am)"
-            aria-label="Time window"
-            className="w-full rounded-2xl bg-[#F5F6F8] px-4 py-2.5 text-xs font-medium text-[#1E2022] placeholder-zinc-400 outline-none"
+          <ReminderTimingFields
+            startTime={startTime}
+            endTime={endTime}
+            reminderOffset={reminderOffset}
+            onChangeStartTime={setStartTime}
+            onChangeEndTime={setEndTime}
+            onChangeReminderOffset={setReminderOffset}
           />
 
           <div className="space-y-1.5">

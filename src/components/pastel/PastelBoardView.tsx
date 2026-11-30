@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import {
   Archive,
+  Bell,
   Check,
   ChevronLeft,
   ChevronRight,
@@ -8,7 +9,11 @@ import {
   Plus,
 } from 'lucide-react';
 import { BUCKET_META, Bucket, Task, TaskStatus } from '../../types';
-import { formatDaysAgoBadge, getLocalDateKey } from '../../utils/date';
+import {
+  formatDaysAgoBadge,
+  formatReminderBadge,
+  getLocalDateKey,
+} from '../../utils/date';
 
 interface PastelBoardViewProps {
   tasks: Task[];
@@ -427,12 +432,21 @@ export function PastelBoardView({
                     >
                       {task.title}
                     </p>
-                    <p className="mt-0.5 text-[11px] font-medium text-zinc-400">
-                      {BUCKET_META[task.bucket].shortLabel}
-                      {task.timeSlot ? ` · ${task.timeSlot}` : ''}
-                      {task.bucket === 'waiting'
-                        ? ` · ${formatDaysAgoBadge(task.createdAt)}`
-                        : ''}
+                    <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] font-medium text-zinc-400">
+                      <span>
+                        {BUCKET_META[task.bucket].shortLabel}
+                        {task.timeSlot ? ` · ${task.timeSlot}` : ''}
+                        {task.bucket === 'waiting'
+                          ? ` · ${formatDaysAgoBadge(task.createdAt)}`
+                          : ''}
+                      </span>
+                      {task.reminderTime &&
+                        formatReminderBadge(task.reminderOffset) && (
+                          <span className="inline-flex items-center gap-0.5 rounded-full bg-[#FF9F43]/20 px-1.5 py-0.2 text-[10px] font-bold text-[#b85e00]">
+                            <Bell className="h-2.5 w-2.5" />
+                            {formatReminderBadge(task.reminderOffset)}
+                          </span>
+                        )}
                     </p>
                   </div>
 

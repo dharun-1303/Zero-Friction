@@ -1,5 +1,6 @@
 import { FormEvent, useEffect, useState } from 'react';
 import {
+  Bell,
   Calendar,
   Check,
   Clock,
@@ -17,7 +18,14 @@ import {
   Task,
   TaskStatus,
 } from '../../types';
-import { getLocalDateKey } from '../../utils/date';
+import {
+  computeReminderTime,
+  formatReminderBadge,
+  formatTimeSlot,
+  getLocalDateKey,
+  parseTimeSlot,
+} from '../../utils/date';
+import { ReminderTimingFields } from './ReminderTimingFields';
 
 interface TaskDetailModalProps {
   task: Task | null;
@@ -64,8 +72,9 @@ export function TaskDetailModal({
   const [draftTitle, setDraftTitle] = useState('');
   const [draftDescription, setDraftDescription] = useState('');
   const [draftDueDate, setDraftDueDate] = useState('');
-  const [draftDueTime, setDraftDueTime] = useState('');
-  const [draftTimeSlot, setDraftTimeSlot] = useState('');
+  const [draftStartTime, setDraftStartTime] = useState('');
+  const [draftEndTime, setDraftEndTime] = useState('');
+  const [draftReminderOffset, setDraftReminderOffset] = useState<number | null>(null);
   const [draftPriority, setDraftPriority] = useState<Priority>('medium');
   const [draftBucket, setDraftBucket] = useState<Bucket>('personal');
 
@@ -75,8 +84,12 @@ export function TaskDetailModal({
     setDraftTitle(task.title);
     setDraftDescription(task.description || '');
     setDraftDueDate(task.dueDate || '');
-    setDraftDueTime(task.dueTime || '');
-    setDraftTimeSlot(task.timeSlot || '');
+    const parsedSlot = parseTimeSlot(task.timeSlot);
+    setDraftStartTime(parsedSlot.startTime || task.dueTime || '');
+    setDraftEndTime(parsedSlot.endTime);
+    setDraftReminderOffset(
+      task.reminderOffset === undefined ? null : task.reminderOffset
+    );
     setDraftPriority(task.priority || 'medium');
     setDraftBucket(task.bucket);
   }, [task]);
@@ -133,12 +146,19 @@ export function TaskDetailModal({
   const handleSaveEdits = (e: FormEvent) => {
     e.preventDefault();
     if (!draftTitle.trim()) return;
+    const formattedSlot = formatTimeSlot(draftStartTime, draftEndTime);
+    const computedReminder = computeReminderTime(
+      draftStartTime,
+      draftReminderOffset
+    );
     onUpdateTask(task.id, {
       title: draftTitle.trim(),
       description: draftDescription.trim(),
       dueDate: draftDueDate || null,
-      dueTime: draftDueTime || null,
-      timeSlot: draftTimeSlot.trim() || null,
+      dueTime: draftStartTime || null,
+      timeSlot: formattedSlot,
+      reminderOffset: draftStartTime ? draftReminderOffset : null,
+      reminderTime: computedReminder,
       priority: draftPriority,
       bucket: draftBucket,
       category: draftBucket,
@@ -245,29 +265,28 @@ export function TaskDetailModal({
               placeholder="Description"
               className="w-full resize-none rounded-2xl bg-white px-3.5 py-2 text-xs text-[#1E2022] outline-none"
             />
-            <div className="grid grid-cols-2 gap-2">
+            <div>
+              <label className="mb-1 block text-[11px] font-semibold text-zinc-500">
+                Due Date
+              </label>
               <input
                 type="date"
                 value={draftDueDate}
                 onChange={(e) => setDraftDueDate(e.target.value)}
                 aria-label="Due date"
-                className="rounded-2xl bg-white px-3 py-2 text-xs font-medium text-[#1E2022] outline-none"
-              />
-              <input
-                type="time"
-                value={draftDueTime}
-                onChange={(e) => setDraftDueTime(e.target.value)}
-                aria-label="Reminder time"
-                className="rounded-2xl bg-white px-3 py-2 text-xs font-medium text-[#1E2022] outline-none"
+                className="w-full rounded-2xl bg-white px-3 py-2 text-xs font-medium text-[#1E2022] outline-none"
               />
             </div>
-            <input
-              type="text"
-              value={draftTimeSlot}
-              onChange={(e) => setDraftTimeSlot(e.target.value)}
-              placeholder="Time window (e.g. 10 am to 11 am)"
-              className="w-full rounded-2xl bg-white px-3.5 py-2 text-xs font-medium text-[#1E2022] outline-none"
-            />
+            <div className="rounded-2xl bg-white p-3">
+              <ReminderTimingFields
+                startTime={draftStartTime}
+                endTime={draftEndTime}
+                reminderOffset={draftReminderOffset}
+                onChangeStartTime={setDraftStartTime}
+                onChangeEndTime={setDraftEndTime}
+                onChangeReminderOffset={setDraftReminderOffset}
+              />
+            </div>
             <div className="grid grid-cols-3 gap-1.5">
               {PRIORITIES.map((p) => (
                 <button
@@ -336,6 +355,12 @@ export function TaskDetailModal({
                 <span className="inline-flex items-center gap-1">
                   <Clock className="h-3.5 w-3.5" />
                   {task.timeSlot}
+                </span>
+              )}
+              {task.reminderTime && formatReminderBadge(task.reminderOffset) && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-[#FF9F43]/20 px-2.5 py-0.5 text-[11px] font-bold text-[#b85e00]">
+                  <Bell className="h-3 w-3" />
+                  {formatReminderBadge(task.reminderOffset)}
                 </span>
               )}
             </div>

@@ -12,19 +12,25 @@ import {
   testSheetConnection,
 } from '../services/gasClient';
 import {
-  enableBrowserNotifications,
-  getNotificationPermission,
-  isNotificationsEnabled,
-  setNotificationsEnabled,
+  enableWebPushNotifications,
+  fireTestNotification,
+  getNotificationUiState,
+  NotificationUiState,
 } from '../services/notifications';
 
 interface SettingsModalProps {
   isOpen: boolean;
   onClose: () => void;
   onSaveUrl: (url: string) => Promise<void>;
+  onNotifStateChange?: (state: NotificationUiState) => void;
 }
 
-export function SettingsModal({ isOpen, onClose, onSaveUrl }: SettingsModalProps) {
+export function SettingsModal({
+  isOpen,
+  onClose,
+  onSaveUrl,
+  onNotifStateChange,
+}: SettingsModalProps) {
   const envUrl = getEnvGasUrl();
   const [urlInput, setUrlInput] = useState<string>(() => getSavedGasUrl() || envUrl);
   const [saving, setSaving] = useState(false);
@@ -33,22 +39,23 @@ export function SettingsModal({ isOpen, onClose, onSaveUrl }: SettingsModalProps
     ok: boolean;
     message: string;
   } | null>(null);
-  const [notifEnabled, setNotifEnabled] = useState<boolean>(
-    () => isNotificationsEnabled() && getNotificationPermission() === 'granted'
+  const [notifState, setNotifState] = useState<NotificationUiState>(
+    getNotificationUiState
   );
   const [notifStatus, setNotifStatus] = useState<string | null>(null);
 
   if (!isOpen) return null;
 
-  const handleToggleNotifications = async () => {
-    if (notifEnabled) {
-      setNotificationsEnabled(false);
-      setNotifEnabled(false);
-      setNotifStatus('Reminders paused.');
-      return;
-    }
-    const res = await enableBrowserNotifications();
-    setNotifEnabled(res.ok);
+  const handleEnableNotifications = async () => {
+    const res = await enableWebPushNotifications();
+    const next = getNotificationUiState();
+    setNotifState(next);
+    onNotifStateChange?.(next);
+    setNotifStatus(res.message);
+  };
+
+  const handleTestNotification = async () => {
+    const res = await fireTestNotification();
     setNotifStatus(res.message);
   };
 
@@ -170,31 +177,49 @@ export function SettingsModal({ isOpen, onClose, onSaveUrl }: SettingsModalProps
             )}
           </div>
 
-          {/* Browser Notifications & Reminders */}
-          <div className="space-y-2 rounded-2xl bg-[#F5F6F8] p-3.5">
+          {/* Browser Notifications & Web Push */}
+          <div className="space-y-2.5 rounded-2xl bg-[#F5F6F8] p-3.5">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <Bell className="h-4 w-4 text-[#1E2022]" />
                 <div>
                   <p className="text-xs font-bold text-[#1E2022]">
-                    Task Reminders
+                    Notifications
                   </p>
-                  <p className="text-[11px] text-zinc-500">
-                    Notify at scheduled due time.
-                  </p>
+                  <span
+                    className={`inline-block rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                      notifState === 'active'
+                        ? 'bg-emerald-100 text-emerald-800'
+                        : notifState === 'blocked'
+                          ? 'bg-rose-100 text-rose-800'
+                          : 'bg-white text-zinc-600'
+                    }`}
+                  >
+                    {notifState === 'active'
+                      ? 'Notifications Active'
+                      : notifState === 'blocked'
+                        ? 'Permission Blocked'
+                        : 'Enable Alerts'}
+                  </span>
                 </div>
               </div>
-              <button
-                type="button"
-                onClick={() => void handleToggleNotifications()}
-                className={`rounded-full px-3.5 py-1.5 text-xs font-bold transition-colors ${
-                  notifEnabled
-                    ? 'bg-emerald-600 text-white'
-                    : 'bg-white text-[#1E2022] shadow-xs'
-                }`}
-              >
-                {notifEnabled ? 'Enabled' : 'Enable'}
-              </button>
+
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => void handleTestNotification()}
+                  className="rounded-full bg-white px-3 py-1.5 text-[11px] font-bold text-[#1E2022] shadow-xs hover:bg-zinc-100"
+                >
+                  Test Notification
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleEnableNotifications()}
+                  className="rounded-full bg-[#1E2022] px-3 py-1.5 text-[11px] font-bold text-white hover:bg-zinc-800"
+                >
+                  {notifState === 'active' ? 'Sync Push' : 'Enable'}
+                </button>
+              </div>
             </div>
             {notifStatus && (
               <p className="text-[11px] font-medium text-zinc-600">

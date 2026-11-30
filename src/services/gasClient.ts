@@ -61,6 +61,11 @@ export function serializeTaskForSheet(task: Task): Record<string, unknown> {
     priority: task.priority,
     dueDate: task.dueDate || '',
     timeSlot: task.timeSlot || '',
+    reminderOffset:
+      task.reminderOffset === null || task.reminderOffset === undefined
+        ? null
+        : Number(task.reminderOffset),
+    reminderTime: task.reminderTime || '',
     progress: typeof task.progress === 'number' ? task.progress : 0,
     bucket: task.bucket,
     isTop3: Boolean(task.isTop3),

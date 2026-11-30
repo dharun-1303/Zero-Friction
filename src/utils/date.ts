@@ -39,3 +39,62 @@ export function formatDaysAgoBadge(isoTimestamp: string): string {
   if (days === 0) return 'Today';
   return `${days}d ago`;
 }
+
+export function formatTimeSlot(
+  startTime?: string | null,
+  endTime?: string | null
+): string | null {
+  const start = (startTime || '').trim();
+  const end = (endTime || '').trim();
+  if (!start) return null;
+  return end ? `${start} - ${end}` : start;
+}
+
+export function parseTimeSlot(timeSlot?: string | null): {
+  startTime: string;
+  endTime: string;
+} {
+  const raw = (timeSlot || '').trim();
+  if (!raw) return { startTime: '', endTime: '' };
+  const match = raw.match(/^(\d{2}:\d{2})(?:\s*-\s*(\d{2}:\d{2}))?$/);
+  if (match) {
+    return { startTime: match[1] || '', endTime: match[2] || '' };
+  }
+  return { startTime: '', endTime: '' };
+}
+
+export function computeReminderTime(
+  startTime?: string | null,
+  offsetMinutes?: number | null
+): string | null {
+  const start = (startTime || '').trim();
+  if (!start || offsetMinutes === null || offsetMinutes === undefined) {
+    return null;
+  }
+  const [hh, mm] = start.split(':').map(Number);
+  if (Number.isNaN(hh) || Number.isNaN(mm)) return null;
+
+  let total = hh * 60 + mm - offsetMinutes;
+  while (total < 0) total += 1440;
+  total %= 1440;
+
+  const outH = String(Math.floor(total / 60)).padStart(2, '0');
+  const outM = String(total % 60).padStart(2, '0');
+  return `${outH}:${outM}`;
+}
+
+export function addMinutesToHHMM(hhmm: string, deltaMinutes: number): string {
+  const [hh, mm] = hhmm.split(':').map(Number);
+  if (Number.isNaN(hh) || Number.isNaN(mm)) return hhmm;
+  let total = (hh * 60 + mm + deltaMinutes) % 1440;
+  if (total < 0) total += 1440;
+  const outH = String(Math.floor(total / 60)).padStart(2, '0');
+  const outM = String(total % 60).padStart(2, '0');
+  return `${outH}:${outM}`;
+}
+
+export function formatReminderBadge(offset?: number | null): string | null {
+  if (offset === null || offset === undefined) return null;
+  if (offset === 0) return 'At time';
+  return `${offset}m before`;
+}
