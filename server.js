@@ -1,13 +1,11 @@
-const express = require('express');
-const cors = require('cors');
-const webpush = require('web-push');
+import express from 'express';
+import cors from 'cors';
+import webpush from 'web-push';
 
 const app = express();
 app.use(cors());
 app.use(express.json());
 
-// Environment Variables in Render Dashboard:
-// GAS_URL, CRON_SECRET, VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY
 const GAS_URL = process.env.GAS_URL;
 const CRON_SECRET = process.env.CRON_SECRET || 'focus2026';
 const VAPID_PUBLIC = process.env.VAPID_PUBLIC_KEY;
@@ -17,10 +15,8 @@ if (VAPID_PUBLIC && VAPID_PRIVATE) {
   webpush.setVapidDetails('mailto:admin@zero-friction.app', VAPID_PUBLIC, VAPID_PRIVATE);
 }
 
-// Store active browser/device push subscriptions
 let subscriptions = [];
 
-// Health check route
 app.get('/', (req, res) => {
   res.json({
     status: 'ok',
@@ -29,7 +25,6 @@ app.get('/', (req, res) => {
   });
 });
 
-// 1. Register device push subscription from frontend
 app.post('/api/subscribe', (req, res) => {
   const sub = req.body;
   if (!sub || !sub.endpoint) {
@@ -42,7 +37,6 @@ app.post('/api/subscribe', (req, res) => {
   res.status(201).json({ status: 'subscribed', count: subscriptions.length });
 });
 
-// 2. Send immediate test push notification to all registered devices
 app.post('/api/test-push', async (req, res) => {
   if (subscriptions.length === 0) {
     return res.status(400).json({ error: 'No devices subscribed yet. Enable notifications in the app first.' });
@@ -67,7 +61,6 @@ app.post('/api/test-push', async (req, res) => {
   res.json({ status: 'ok', sent });
 });
 
-// 3. Cron endpoint called every 5 minutes by cron-job.org
 app.get('/api/check-reminders', async (req, res) => {
   if (req.query.secret !== CRON_SECRET) {
     return res.status(401).json({ error: 'Unauthorized' });
@@ -82,7 +75,6 @@ app.get('/api/check-reminders', async (req, res) => {
     const data = await sheetRes.json();
     const tasks = data.tasks || [];
 
-    // Current time in IST (UTC + 5:30)
     const now = new Date();
     const istNow = new Date(now.getTime() + 5.5 * 60 * 60 * 1000);
     const todayStr = istNow.toISOString().split('T')[0];
@@ -95,7 +87,6 @@ app.get('/api/check-reminders', async (req, res) => {
         continue;
       }
 
-      // Prefer explicit reminderTime (HH:mm), fallback to start of timeSlot
       const targetTime = task.reminderTime || task.timeSlot;
       if (!targetTime) continue;
 
@@ -104,7 +95,6 @@ app.get('/api/check-reminders', async (req, res) => {
 
       const triggerMinutes = parseInt(match[1], 10) * 60 + parseInt(match[2], 10);
 
-      // Trigger if reminder time falls within current 5-minute cron window
       if (currentMinutes >= triggerMinutes && currentMinutes <= triggerMinutes + 5) {
         const pushPayload = JSON.stringify({
           title: `⏰ ${task.title}`,
@@ -123,7 +113,6 @@ app.get('/api/check-reminders', async (req, res) => {
           }
         }
 
-        // Mark task as notified in Google Sheets so it does not alert again
         await fetch(GAS_URL, {
           method: 'POST',
           headers: { 'Content-Type': 'text/plain;charset=utf-8' },
