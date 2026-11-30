@@ -28,6 +28,7 @@ export function AddTaskModal({
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [dueDate, setDueDate] = useState('');
+  const [dueTime, setDueTime] = useState('');
   const [timeSlot, setTimeSlot] = useState('');
   const [priority, setPriority] = useState<Priority>('medium');
   const [bucket, setBucket] = useState<Bucket>('personal');
@@ -38,6 +39,7 @@ export function AddTaskModal({
     setTitle(prefillTitle);
     setDescription('');
     setDueDate(defaultDueDate || getLocalDateKey());
+    setDueTime('');
     setTimeSlot('');
     setPriority('medium');
     setBucket('personal');
@@ -53,6 +55,7 @@ export function AddTaskModal({
       title,
       description,
       dueDate: dueDate || null,
+      dueTime: dueTime || null,
       timeSlot: timeSlot.trim() || null,
       priority,
       bucket,
@@ -120,15 +123,23 @@ export function AddTaskModal({
             <div className="relative flex items-center">
               <Clock className="pointer-events-none absolute left-3.5 h-3.5 w-3.5 text-zinc-400" />
               <input
-                type="text"
-                value={timeSlot}
-                onChange={(e) => setTimeSlot(e.target.value)}
-                placeholder="10 am to 11 am"
-                aria-label="Time window"
-                className="w-full rounded-2xl bg-[#F5F6F8] py-2.5 pr-3 pl-9 text-xs font-medium text-[#1E2022] placeholder-zinc-400 outline-none"
+                type="time"
+                value={dueTime}
+                onChange={(e) => setDueTime(e.target.value)}
+                aria-label="Reminder time"
+                className="w-full rounded-2xl bg-[#F5F6F8] py-2.5 pr-3 pl-9 text-xs font-medium text-[#1E2022] outline-none"
               />
             </div>
           </div>
+
+          <input
+            type="text"
+            value={timeSlot}
+            onChange={(e) => setTimeSlot(e.target.value)}
+            placeholder="Time window (optional, e.g. 10 am to 11 am)"
+            aria-label="Time window"
+            className="w-full rounded-2xl bg-[#F5F6F8] px-4 py-2.5 text-xs font-medium text-[#1E2022] placeholder-zinc-400 outline-none"
+          />
 
           <div className="space-y-1.5">
             <span className="text-xs font-semibold text-zinc-500">Priority</span>

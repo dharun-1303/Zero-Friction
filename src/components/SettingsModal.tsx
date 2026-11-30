@@ -1,10 +1,22 @@
 import { FormEvent, useState } from 'react';
-import { CheckCircle2, AlertCircle, FlaskConical, X } from 'lucide-react';
+import {
+  AlertCircle,
+  Bell,
+  CheckCircle2,
+  FlaskConical,
+  X,
+} from 'lucide-react';
 import {
   getEnvGasUrl,
   getSavedGasUrl,
   testSheetConnection,
 } from '../services/gasClient';
+import {
+  enableBrowserNotifications,
+  getNotificationPermission,
+  isNotificationsEnabled,
+  setNotificationsEnabled,
+} from '../services/notifications';
 
 interface SettingsModalProps {
   isOpen: boolean;
@@ -21,8 +33,24 @@ export function SettingsModal({ isOpen, onClose, onSaveUrl }: SettingsModalProps
     ok: boolean;
     message: string;
   } | null>(null);
+  const [notifEnabled, setNotifEnabled] = useState<boolean>(
+    () => isNotificationsEnabled() && getNotificationPermission() === 'granted'
+  );
+  const [notifStatus, setNotifStatus] = useState<string | null>(null);
 
   if (!isOpen) return null;
+
+  const handleToggleNotifications = async () => {
+    if (notifEnabled) {
+      setNotificationsEnabled(false);
+      setNotifEnabled(false);
+      setNotifStatus('Reminders paused.');
+      return;
+    }
+    const res = await enableBrowserNotifications();
+    setNotifEnabled(res.ok);
+    setNotifStatus(res.message);
+  };
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -139,6 +167,39 @@ export function SettingsModal({ isOpen, onClose, onSaveUrl }: SettingsModalProps
                 )}
                 <span className="break-words">{testResult.message}</span>
               </div>
+            )}
+          </div>
+
+          {/* Browser Notifications & Reminders */}
+          <div className="space-y-2 rounded-2xl bg-[#F5F6F8] p-3.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Bell className="h-4 w-4 text-[#1E2022]" />
+                <div>
+                  <p className="text-xs font-bold text-[#1E2022]">
+                    Task Reminders
+                  </p>
+                  <p className="text-[11px] text-zinc-500">
+                    Notify at scheduled due time.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => void handleToggleNotifications()}
+                className={`rounded-full px-3.5 py-1.5 text-xs font-bold transition-colors ${
+                  notifEnabled
+                    ? 'bg-emerald-600 text-white'
+                    : 'bg-white text-[#1E2022] shadow-xs'
+                }`}
+              >
+                {notifEnabled ? 'Enabled' : 'Enable'}
+              </button>
+            </div>
+            {notifStatus && (
+              <p className="text-[11px] font-medium text-zinc-600">
+                {notifStatus}
+              </p>
             )}
           </div>
 

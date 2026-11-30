@@ -6,6 +6,8 @@ import { PastelBoardView } from './components/pastel/PastelBoardView';
 import { PastelHomeView } from './components/pastel/PastelHomeView';
 import { TaskDetailModal } from './components/pastel/TaskDetailModal';
 import { useFocusStore } from './hooks/useFocusStore';
+import { checkDueTaskReminders } from './services/notifications';
+import { Bucket, CreateTaskInput, Task, TaskStatus } from './types';
 
 type ActiveView = 'home' | 'board';
 
@@ -28,6 +30,8 @@ export function App() {
   } = useFocusStore();
 
   const [view, setView] = useState<ActiveView>('home');
+  const [bucketFilter, setBucketFilter] = useState<Bucket | 'all'>('all');
+  const [statusFilter, setStatusFilter] = useState<TaskStatus>('todo');
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
   const [addModalOpen, setAddModalOpen] = useState(false);
   const [prefillTitle, setPrefillTitle] = useState('');
@@ -35,6 +39,13 @@ export function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
 
   const selectedTask = tasks.find((t) => t.id === selectedTaskId) || null;
+
+  // Periodic browser reminder check for tasks with dueDate + dueTime
+  useEffect(() => {
+    checkDueTaskReminders(tasks);
+    const id = window.setInterval(() => checkDueTaskReminders(tasks), 30_000);
+    return () => window.clearInterval(id);
+  }, [tasks]);
 
   // Keyboard shortcut: '/' or 'n' opens quick-add modal
   useEffect(() => {
@@ -67,6 +78,32 @@ export function App() {
     setAddModalOpen(true);
   };
 
+  const handleCreateTask = (input: CreateTaskInput): boolean => {
+    const ok = createTask(input);
+    if (ok) {
+      const resolvedBucket: Bucket =
+        input.bucket ||
+        (input.title.toLowerCase().includes('#quick')
+          ? 'quick'
+          : input.title.toLowerCase().includes('@wait')
+            ? 'waiting'
+            : 'personal');
+      setBucketFilter(resolvedBucket);
+      setStatusFilter(input.status || 'todo');
+    }
+    return ok;
+  };
+
+  const handleUpdateTask = (id: string, patch: Partial<Task>) => {
+    updateTask(id, patch);
+    if (patch.bucket) {
+      setBucketFilter(patch.bucket);
+    }
+    if (patch.status) {
+      setStatusFilter(patch.status);
+    }
+  };
+
   return (
     <div className="min-h-dvh bg-[#F5F6F8] pb-[calc(6rem+env(safe-area-inset-bottom))] text-[#1E2022]">
       <main className="mx-auto max-w-md px-4 pt-[max(1.25rem,env(safe-area-inset-top))] md:max-w-4xl md:px-6 md:pt-7">
@@ -85,7 +122,12 @@ export function App() {
         ) : (
           <PastelBoardView
             tasks={tasks}
+            bucketFilter={bucketFilter}
+            onChangeBucketFilter={setBucketFilter}
+            statusFilter={statusFilter}
+            onChangeStatusFilter={setStatusFilter}
             onToggleComplete={toggleTask}
+            onUpdateTask={handleUpdateTask}
             onSelectTask={(t) => setSelectedTaskId(t.id)}
             onOpenAddModal={(title, due) => openAddModal(title || '', due ?? null)}
             onEndOfDayReset={endOfDayReset}
@@ -185,14 +227,14 @@ export function App() {
         prefillTitle={prefillTitle}
         defaultDueDate={defaultDueDate}
         onClose={() => setAddModalOpen(false)}
-        onCreate={createTask}
+        onCreate={handleCreateTask}
       />
 
       {/* Task Detail & Analytics Modal */}
       <TaskDetailModal
         task={selectedTask}
         onClose={() => setSelectedTaskId(null)}
-        onUpdateTask={updateTask}
+        onUpdateTask={handleUpdateTask}
         onToggleTop3={toggleTop3}
         onDeleteTask={deleteTask}
       />

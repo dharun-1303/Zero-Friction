@@ -12,7 +12,12 @@ import { formatDaysAgoBadge, getLocalDateKey } from '../../utils/date';
 
 interface PastelBoardViewProps {
   tasks: Task[];
+  bucketFilter: Bucket | 'all';
+  onChangeBucketFilter: (bucket: Bucket | 'all') => void;
+  statusFilter: TaskStatus;
+  onChangeStatusFilter: (status: TaskStatus) => void;
   onToggleComplete: (id: string) => void;
+  onUpdateTask: (id: string, patch: Partial<Task>) => void;
   onSelectTask: (task: Task) => void;
   onOpenAddModal: (prefillTitle?: string, defaultDueDate?: string | null) => void;
   onEndOfDayReset: () => void;
@@ -44,9 +49,20 @@ const BENTO_BUCKETS: {
   },
 ];
 
+const NEXT_STATUS: Record<TaskStatus, { next: TaskStatus; label: string }> = {
+  todo: { next: 'in_progress', label: 'To do' },
+  in_progress: { next: 'done', label: 'In progress' },
+  done: { next: 'todo', label: 'Completed' },
+};
+
 export function PastelBoardView({
   tasks,
+  bucketFilter,
+  onChangeBucketFilter,
+  statusFilter,
+  onChangeStatusFilter,
   onToggleComplete,
+  onUpdateTask,
   onSelectTask,
   onOpenAddModal,
   onEndOfDayReset,
@@ -54,8 +70,6 @@ export function PastelBoardView({
   const todayKey = getLocalDateKey();
   const [selectedDate, setSelectedDate] = useState<string>(todayKey);
   const [filterByDate, setFilterByDate] = useState<boolean>(false);
-  const [statusFilter, setStatusFilter] = useState<TaskStatus>('todo');
-  const [bucketFilter, setBucketFilter] = useState<Bucket | 'all'>('all');
 
   const activeTasks = tasks.filter((t) => !t.archived);
   const completedTotal = activeTasks.filter((t) => t.completed).length;
@@ -251,7 +265,7 @@ export function PastelBoardView({
             <button
               key={pill.id}
               type="button"
-              onClick={() => setStatusFilter(pill.id)}
+              onClick={() => onChangeStatusFilter(pill.id)}
               className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold transition-all active:scale-95 ${
                 active
                   ? 'bg-[#1E2022] text-white shadow-xs'
@@ -276,11 +290,16 @@ export function PastelBoardView({
       {/* Staggered Masonry / Bento Project Cards (Blue, Purple, Orange) */}
       <section className="grid grid-cols-2 gap-3 md:grid-cols-3">
         {BENTO_BUCKETS.map((cfg, idx) => {
-          const bucketTasks = activeTasks.filter((t) => t.bucket === cfg.bucket);
+          const bucketTasks = dateScopedTasks.filter((t) => t.bucket === cfg.bucket);
           const done = bucketTasks.filter((t) => t.completed).length;
-          const pct =
+          const avgProgress =
             bucketTasks.length > 0
-              ? Math.round((done / bucketTasks.length) * 100)
+              ? Math.round(
+                  bucketTasks.reduce(
+                    (sum, t) => sum + (typeof t.progress === 'number' ? t.progress : t.completed ? 100 : 0),
+                    0
+                  ) / bucketTasks.length
+                )
               : 0;
           const isSelected = bucketFilter === cfg.bucket;
           const nextDue = bucketTasks.find((t) => !t.completed && t.dueDate)?.dueDate;
@@ -290,9 +309,7 @@ export function PastelBoardView({
               key={cfg.bucket}
               type="button"
               onClick={() =>
-                setBucketFilter((prev) =>
-                  prev === cfg.bucket ? 'all' : cfg.bucket
-                )
+                onChangeBucketFilter(isSelected ? 'all' : cfg.bucket)
               }
               className={`flex flex-col justify-between rounded-3xl p-4 text-left text-[#1E2022] transition-all active:scale-[0.98] ${
                 cfg.bg
@@ -318,12 +335,12 @@ export function PastelBoardView({
               <div className="mt-5 space-y-2">
                 <div className="flex items-center justify-between text-[11px] font-bold tabular-nums">
                   <span>Progress</span>
-                  <span>{pct}%</span>
+                  <span>{avgProgress}%</span>
                 </div>
                 <div className={`h-2 w-full overflow-hidden rounded-full ${cfg.barBg}`}>
                   <div
                     className="h-full rounded-full bg-[#1E2022] transition-all duration-500"
-                    style={{ width: `${pct}%` }}
+                    style={{ width: `${avgProgress}%` }}
                   />
                 </div>
                 <p className="pt-0.5 text-[10px] font-semibold text-[#1E2022]/70">
@@ -349,7 +366,7 @@ export function PastelBoardView({
           {bucketFilter !== 'all' && (
             <button
               type="button"
-              onClick={() => setBucketFilter('all')}
+              onClick={() => onChangeBucketFilter('all')}
               className="text-xs font-semibold text-zinc-500 hover:text-[#1E2022]"
             >
               Show all
@@ -368,60 +385,71 @@ export function PastelBoardView({
           </div>
         ) : (
           <div className="space-y-2.5">
-            {checklistTasks.map((task) => (
-              <div
-                key={task.id}
-                onClick={() => onSelectTask(task)}
-                role="button"
-                tabIndex={0}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    onSelectTask(task);
-                  }
-                }}
-                className="flex cursor-pointer items-center gap-3 rounded-3xl bg-white p-3.5 shadow-[0_2px_12px_rgba(30,32,34,0.04)] transition-all hover:shadow-[0_6px_18px_rgba(30,32,34,0.07)]"
-              >
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onToggleComplete(task.id);
+            {checklistTasks.map((task) => {
+              const statusMeta = NEXT_STATUS[task.status];
+              return (
+                <div
+                  key={task.id}
+                  onClick={() => onSelectTask(task)}
+                  role="button"
+                  tabIndex={0}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      onSelectTask(task);
+                    }
                   }}
-                  aria-label={task.completed ? 'Mark incomplete' : 'Mark complete'}
-                  className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-2 transition-colors active:scale-90 ${
-                    task.completed
-                      ? 'border-[#1E2022] bg-[#1E2022] text-white'
-                      : 'border-zinc-300 bg-transparent'
-                  }`}
+                  className="flex cursor-pointer items-center gap-3 rounded-3xl bg-white p-3.5 shadow-[0_2px_12px_rgba(30,32,34,0.04)] transition-all hover:shadow-[0_6px_18px_rgba(30,32,34,0.07)]"
                 >
-                  {task.completed && <Check className="h-3.5 w-3.5 stroke-[3]" />}
-                </button>
-
-                <div className="min-w-0 flex-1">
-                  <p
-                    className={`truncate text-sm font-bold ${
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onToggleComplete(task.id);
+                    }}
+                    aria-label={task.completed ? 'Mark incomplete' : 'Mark complete'}
+                    className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-2 transition-colors active:scale-90 ${
                       task.completed
-                        ? 'text-zinc-400 line-through'
-                        : 'text-[#1E2022]'
+                        ? 'border-[#1E2022] bg-[#1E2022] text-white'
+                        : 'border-zinc-300 bg-transparent'
                     }`}
                   >
-                    {task.title}
-                  </p>
-                  <p className="mt-0.5 text-[11px] font-medium text-zinc-400">
-                    {BUCKET_META[task.bucket].shortLabel}
-                    {task.timeSlot ? ` · ${task.timeSlot}` : ''}
-                    {task.bucket === 'waiting'
-                      ? ` · ${formatDaysAgoBadge(task.createdAt)}`
-                      : ''}
-                  </p>
-                </div>
+                    {task.completed && <Check className="h-3.5 w-3.5 stroke-[3]" />}
+                  </button>
 
-                <span className="rounded-full bg-[#F5F6F8] px-2.5 py-1 text-[11px] font-bold text-[#1E2022] tabular-nums">
-                  {task.progress}%
-                </span>
-              </div>
-            ))}
+                  <div className="min-w-0 flex-1">
+                    <p
+                      className={`truncate text-sm font-bold ${
+                        task.completed
+                          ? 'text-zinc-400 line-through'
+                          : 'text-[#1E2022]'
+                      }`}
+                    >
+                      {task.title}
+                    </p>
+                    <p className="mt-0.5 text-[11px] font-medium text-zinc-400">
+                      {BUCKET_META[task.bucket].shortLabel}
+                      {task.timeSlot ? ` · ${task.timeSlot}` : ''}
+                      {task.bucket === 'waiting'
+                        ? ` · ${formatDaysAgoBadge(task.createdAt)}`
+                        : ''}
+                    </p>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onUpdateTask(task.id, { status: statusMeta.next });
+                    }}
+                    title="Cycle status"
+                    className="rounded-full bg-[#F5F6F8] px-2.5 py-1 text-[11px] font-bold text-[#1E2022] tabular-nums transition-colors hover:bg-zinc-200/70"
+                  >
+                    {task.progress}%
+                  </button>
+                </div>
+              );
+            })}
           </div>
         )}
       </section>

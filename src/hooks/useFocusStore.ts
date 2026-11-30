@@ -420,7 +420,7 @@ export function useFocusStore() {
           : input.status === 'done'
             ? 100
             : input.status === 'in_progress'
-              ? 40
+              ? 50
               : 0;
       const status = input.status || 'todo';
       const now = new Date().toISOString();
@@ -484,8 +484,12 @@ export function useFocusStore() {
         }
       } else if (patch.status && patch.status !== target.status) {
         if (patch.status === 'done') nextProgress = 100;
-        else if (patch.status === 'todo' && mergedSubtasks.length === 0) nextProgress = 0;
-        else if (patch.status === 'in_progress' && nextProgress === 0) nextProgress = 40;
+        else if (patch.status === 'todo') nextProgress = 0;
+        else if (patch.status === 'in_progress' && nextProgress === 0) nextProgress = 50;
+      } else if (patch.progress !== undefined && patch.status === undefined) {
+        nextProgress = Math.max(0, Math.min(100, Math.round(patch.progress)));
+        nextStatus =
+          nextProgress === 100 ? 'done' : nextProgress > 0 ? 'in_progress' : 'todo';
       }
 
       const nextCompleted =
@@ -497,9 +501,12 @@ export function useFocusStore() {
         }
       }
 
+      const nextBucket = patch.bucket ?? target.bucket;
       const updated: Task = {
         ...target,
         ...patch,
+        bucket: nextBucket,
+        category: patch.category ?? nextBucket,
         isTop3: nextIsTop3,
         subtasks: mergedSubtasks,
         progress: nextProgress,
